@@ -737,6 +737,25 @@ def test_remote_temp_schema_databases_skips_read_only_attachments():
     assert creds.remote_temp_schema_databases() == ["md_rw"]
 
 
+def test_remote_temp_schema_databases_athena_defaults():
+    creds = DuckDBCredentials.from_dict(
+        {
+            "path": ":memory:",
+            "attach": [
+                {"alias": "ath", "path": "athena://us-west-2", "type": "athena"},
+                {"alias": "ath_ro", "path": "athena://us-west-2", "type": "ATHENA", "read_only": True},
+                {
+                    "alias": "ath_off",
+                    "path": "athena://us-west-2",
+                    "type": "athena",
+                    "capabilities": {"uses_remote_temp_schema": False},
+                },
+            ],
+        }
+    )
+    assert creds.remote_temp_schema_databases() == ["ath"]
+
+
 def test_remote_temp_schema_databases_unaliased_non_duckdb_skipped():
     # An unaliased non-DuckDB attachment has no reliably derivable catalog
     # name, so no temp schema is created for it (and no bogus name is used).

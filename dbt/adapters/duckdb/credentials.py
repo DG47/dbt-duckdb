@@ -637,17 +637,17 @@ class DuckDBCredentials(Credentials):
 
     def remote_temp_schema_databases(self) -> List[str]:
         """Catalogs that stage incrementals through a remote temporary schema
-        and can hold one: MotherDuck catalogs by default, others via the
-        uses_remote_temp_schema capability. Read-only attachments and
+        and can hold one: MotherDuck and Athena catalogs by default, others
+        via the uses_remote_temp_schema capability. Read-only attachments and
         attachments whose catalog name cannot be derived are skipped, since
         no temp schema can be created in them up front."""
         databases: List[str] = []
 
-        def include(name: Optional[str], motherduck_default: bool) -> None:
+        def include(name: Optional[str], default: bool) -> None:
             if name is None:
                 return
             configured = self.configured_uses_remote_temp_schema(name)
-            if configured or (configured is None and motherduck_default):
+            if configured or (configured is None and default):
                 if name.casefold() not in {db.casefold() for db in databases}:
                     databases.append(name)
 
@@ -658,8 +658,13 @@ class DuckDBCredentials(Credentials):
         for attachment in self.attach or []:
             if self._attachment_is_read_only(attachment):
                 continue
-            name = self._attachment_database_name(attachment, self._attachment_type(attachment))
-            include(name, self._is_motherduck(urlparse(attachment.path).scheme))
+            attach_type = self._attachment_type(attachment)
+            name = self._attachment_database_name(attachment, attach_type)
+            include(
+                name,
+                self._is_motherduck(urlparse(attachment.path).scheme)
+                or str(attach_type).lower() == "athena",
+            )
         return databases
 
     @staticmethod
