@@ -13,8 +13,9 @@
         {% set delimiter = config.get('delimiter', ',') %}
         {#- Columns by name: a table reloaded in place for materialized views may have another column order -#}
         {#- dbt's CSV reader treats empty cells and 'null' as NULL; match it for the usual spellings -#}
+        {#- It also reads a number such as '1,000' with its group separators dropped -#}
         {% set sql %}
-          COPY {{ this.render() }} ({{ get_seed_column_quoted_csv(model, agate_table.column_names) }}) FROM '{{ adapter.escape_sql_string(seed_file_path) }}' (FORMAT CSV, HEADER TRUE, DELIMITER '{{ delimiter }}', NULLSTR ['', 'null', 'NULL', 'Null'])
+          COPY {{ this.render() }} ({{ get_seed_column_quoted_csv(model, agate_table.column_names) }}) FROM '{{ adapter.escape_sql_string(seed_file_path) }}' (FORMAT CSV, HEADER TRUE, DELIMITER '{{ delimiter }}', NULLSTR ['', 'null', 'NULL', 'Null'], THOUSANDS ',')
         {% endset %}
         {% do adapter.add_query(sql, auto_begin=adapter.catalog_supports_transactions(this), abridge_sql_log=True) %}
         {{ return(sql) }}

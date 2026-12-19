@@ -24,6 +24,18 @@ seeds:
       fast: false
 """
 
+seeds__grouped_numbers_csv = """id,quantity,price
+1,"1,000","1,234.5"
+2,7,8.25
+""".lstrip()
+
+seeds__grouped_numbers_yml = """
+seeds:
+  - name: agate_numbers
+    config:
+      fast: false
+"""
+
 class TestSeedConfigFast(SeedTestBase):
     @pytest.fixture(scope="class")
     def project_config_update(self):
@@ -96,3 +108,26 @@ class TestSeedNullLiterals:
             assert rows[0] == (1, 10, "alice", datetime.date(2024, 1, 1)), seed
             for row in rows[1:]:
                 assert row[1:] == (None, None, None), (seed, row)
+
+
+class TestSeedGroupedNumbers:
+    """dbt reads '1,000' in a seed file as the number 1000; the COPY fast path must agree."""
+
+    @pytest.fixture(scope="class")
+    def seeds(self):
+        return {
+            "fast_numbers.csv": seeds__grouped_numbers_csv,
+            "agate_numbers.csv": seeds__grouped_numbers_csv,
+            "properties.yml": seeds__grouped_numbers_yml,
+        }
+
+    def test_grouped_numbers_load_as_numbers(self, project):
+        results = run_dbt(["seed"])
+        assert len(results) == 2
+
+        for seed in ("fast_numbers", "agate_numbers"):
+            rows = project.run_sql(
+                f"select id, quantity, price from {project.test_schema}.{seed} order by id",
+                fetch="all",
+            )
+            assert rows == [(1, 1000, 1234.5), (2, 7, 8.25)], seed
