@@ -20,9 +20,16 @@ def _csv_read_kwargs(target_config: TargetConfig) -> Dict[str, Any]:
         # legacy top-level write option, which takes precedence over options
         options["delimiter"] = _unquote(config.get("delimiter"))
 
-    # read text columns as text, or pandas turns values such as '00501' into numbers
+    null = str(options.get("nullstr", options.get("null", "")))
+    # read text columns as text, or pandas turns values such as '00501' into numbers, and
+    # read only what DuckDB writes for NULL (and NaN) as missing, not also 'NA' or 'None'
     kwargs: Dict[str, Any] = {
-        "dtype": {c.column: str for c in target_config.column_list if c.is_string()}
+        "dtype": {c.column: str for c in target_config.column_list if c.is_string()},
+        "keep_default_na": False,
+        "na_values": {
+            c.column: [null] if c.is_string() else [null, "nan", "-nan"]
+            for c in target_config.column_list
+        },
     }
     for key in ("delimiter", "delim", "sep"):
         if options.get(key):

@@ -99,8 +99,14 @@ class TestPluginCsvTextColumns(BasePluginSqliteOutputs):
         return {
             "csv_text.sql": """
                 {{ config(materialized='external', plugin='sql', format='csv') }}
-                select 1 as id, '00501' as zip
-            """
+                select 1 as id, '00501' as zip, 'NA' as country, 1.5::double as score
+                union all select 2, null, 'None', 'nan'::double
+            """,
+            "csv_text_null_option.sql": """
+                {{ config(materialized='external', plugin='sql', format='csv',
+                          options={'null': '\\\\N'}) }}
+                select 1 as id, 'null' as name union all select null, null
+            """,
         }
 
     def test_text_columns(self, project, sqlite_path):
@@ -108,10 +114,12 @@ class TestPluginCsvTextColumns(BasePluginSqliteOutputs):
 
         db = sqlite3.connect(sqlite_path)
         try:
-            rows = db.execute("SELECT * FROM csv_text").fetchall()
+            rows = db.execute("SELECT * FROM csv_text ORDER BY id").fetchall()
+            null_option_rows = db.execute("SELECT * FROM csv_text_null_option ORDER BY id").fetchall()
         finally:
             db.close()
-        assert rows == [(1, "00501")]
+        assert rows == [(1, "00501", "NA", 1.5), (2, None, "None", None)]
+        assert null_option_rows == [(None, None), (1, "null")]
 
 
 empty_models = {
