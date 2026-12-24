@@ -141,3 +141,34 @@ class TestTableFunction:
         result_post_alter = project.run_sql(f"describe {relation_post_alter}", fetch="all")
         column_names_post_alter = [row[0] for row in result_post_alter]
         assert column_names_post_alter == ['a', 'b', 'c', 'd']
+
+
+class TestTableFunctionPersistDocs:
+    @pytest.fixture(scope="class")
+    def project_config_update(self):
+        return {"models": {"+persist_docs": {"relation": True, "columns": True}}}
+
+    @pytest.fixture(scope="class")
+    def models(self):
+        return {
+            "example_table.sql": "{{ config(materialized='table') }} select 1 as a",
+            "my_table_function.sql": models__my_table_function,
+            "schema.yml": """
+version: 2
+models:
+  - name: my_table_function
+    description: Rows of example_table
+    columns:
+      - name: a
+        description: The a column
+""",
+        }
+
+    def test_persist_docs(self, project):
+        run_dbt(["run"])
+
+        result = project.run_sql(
+            "select comment from duckdb_functions() where function_name = 'my_table_function'",
+            fetch="one",
+        )
+        assert result == ("Rows of example_table",)

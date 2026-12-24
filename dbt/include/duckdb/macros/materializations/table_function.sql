@@ -45,7 +45,12 @@
 
   {{ run_hooks(post_hooks, inside_transaction=True) }}
 
-  {% do persist_docs(target_relation, model) %}
+  {#- The function is a table macro, not a view, and has no columns to comment on -#}
+  {% if config.persist_relation_docs() and model.description %}
+    {% call statement('persist_docs') -%}
+      comment on macro table {{ target_relation.render() }} is {{ duckdb_escape_comment(model.description) }}
+    {%- endcall %}
+  {% endif %}
 
   -- `COMMIT` happens here:
   {{ adapter.commit() }}
