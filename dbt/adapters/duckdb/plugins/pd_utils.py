@@ -31,9 +31,13 @@ def _csv_read_kwargs(target_config: TargetConfig) -> Dict[str, Any]:
     if is_false_option(options.get("header", True)):
         kwargs["header"] = None
         kwargs["names"] = [c.column for c in target_config.column_list]
-    null_string = options.get("nullstr", options.get("null"))
-    if null_string not in (None, ""):
-        kwargs["na_values"] = [str(null_string)]
+    null_string = str(options.get("nullstr", options.get("null")) or "")
+    # read only what DuckDB writes for NULL (and NaN) as missing, not also 'NA' or 'None'
+    kwargs["keep_default_na"] = False
+    kwargs["na_values"] = {
+        c.column: [null_string] if c.is_string() else [null_string, "nan", "-nan"]
+        for c in target_config.column_list
+    }
     quote = options.get("quote")
     if quote:
         kwargs["quotechar"] = quote

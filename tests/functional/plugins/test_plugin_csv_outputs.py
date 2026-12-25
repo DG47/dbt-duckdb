@@ -97,8 +97,15 @@ class TestPluginCsvTextColumns(BasePluginSqliteOutputs):
         return {
             "csv_text.sql": """
                 {{ config(materialized='external', plugin='sql', format='csv') }}
-                select 1 as id, '00501' as zip
-            """
+                select 1 as id, '00501' as zip, 'NA' as country, 1.5::double as score
+                union all select 2, null, 'None', 'nan'::double
+            """,
+            "csv_text_null_option.sql": """
+                {{ config(materialized='external', plugin='sql', format='csv',
+                          options={'null': '-'}) }}
+                select 1 as id, 'null' as name, 'nan'::double as score
+                union all select 2, null, 1.5
+            """,
         }
 
     def test_text_columns(self, project, sqlite_path):
@@ -106,10 +113,12 @@ class TestPluginCsvTextColumns(BasePluginSqliteOutputs):
 
         db = sqlite3.connect(sqlite_path)
         try:
-            rows = db.execute("SELECT * FROM csv_text").fetchall()
+            rows = db.execute("SELECT * FROM csv_text ORDER BY id").fetchall()
+            null_option_rows = db.execute("SELECT * FROM csv_text_null_option ORDER BY id").fetchall()
         finally:
             db.close()
-        assert rows == [(1, "00501")]
+        assert rows == [(1, "00501", "NA", 1.5), (2, None, "None", None)]
+        assert null_option_rows == [(1, "null", None), (2, None, 1.5)]
 
 
 null_and_quote_models = {
@@ -130,7 +139,7 @@ class TestPluginCsvNullAndQuote(BasePluginSqliteOutputs):
         return {
             f"{name}.sql": f"""
                 {{{{ config(materialized='external', plugin='sql', format='csv'{options}) }}}}
-                select 1 as id, 'a,b' as name union all select 2, null
+                select 1 as id, 'a,b' as name union all select 2, null union all select 3, 'NA'
             """
             for name, options in null_and_quote_models.items()
         }
@@ -138,7 +147,7 @@ class TestPluginCsvNullAndQuote(BasePluginSqliteOutputs):
     def test_null_and_quote(self, project, sqlite_path):
         run_dbt()
 
-        expected = {name: [(1, "a,b"), (2, None)] for name in null_and_quote_models}
+        expected = {name: [(1, "a,b"), (2, None), (3, "NA")] for name in null_and_quote_models}
         viewed = {}
         for name in null_and_quote_models:
             relation = relation_from_name(project.adapter, name)
